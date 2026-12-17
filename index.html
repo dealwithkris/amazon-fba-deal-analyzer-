@@ -35,12 +35,13 @@
       font-weight: 600;
       color: #334155;
     }
-    input, select {
+    input, select, textarea {
       margin-top: 4px;
       padding: 8px;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       font-size: 0.95rem;
+      font-family: inherit;
     }
     button {
       margin-top: 14px;
@@ -92,7 +93,11 @@
     .btn-secondary:hover { background: #334155; }
     .btn-danger { background: #dc2626; padding: 5px 10px; font-size: 0.8rem; margin-top: 0; }
     .btn-danger:hover { background: #b91c1c; }
+    .btn-mini { padding: 5px 9px; font-size: 0.78rem; margin-top: 0; }
     .watch-table td:last-child { text-align: left; font-weight: 400; }
+    .scanner-table th, .scanner-table td { text-align: left; font-size: 0.84rem; }
+    .scanner-table td:last-child { text-align: left; font-weight: 400; }
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
   </style>
 </head>
 <body>
@@ -225,9 +230,108 @@
     </table>
   </div>
 
+  <div class="card" id="purchaseLogCard">
+    <div class="badge">PURCHASE LOG (EXPECTED VS. ACTUAL)</div>
+    <div class="sub" style="margin-bottom: 12px;">Track units bought and compare expected profit from your calculator against actual realized net profit after payouts/refunds. Saved locally in this browser.</div>
+    <div class="grid">
+      <label>Units Bought
+        <input type="number" step="1" min="1" id="log_units" value="5" />
+      </label>
+      <label>Supplier / Note (Optional)
+        <input type="text" id="log_supplier" placeholder="e.g. Target / Distributor A" />
+      </label>
+      <label>Actual Net Profit / Unit ($)
+        <input type="number" step="0.01" id="log_actual_unit_profit" placeholder="Leave blank if pending" />
+      </label>
+    </div>
+    <div class="btn-row">
+      <button onclick="addPurchaseEntry()">Log Current ASIN Purchase</button>
+      <button class="btn-secondary" onclick="exportPurchaseLogCsv()">Export Purchase Log CSV</button>
+    </div>
+    <div class="stats" style="margin-top: 14px;">
+      <div class="stat"><div>Expected Batch Profit</div><div class="val" id="expBatchProfit">$0.00</div></div>
+      <div class="stat"><div>Actual Batch Profit</div><div class="val" id="actBatchProfit">$0.00</div></div>
+      <div class="stat"><div>Variance (Actual - Exp)</div><div class="val" id="varBatchProfit">$0.00</div></div>
+    </div>
+    <div class="table-wrap">
+      <table class="watch-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>ASIN / Supplier</th>
+            <th>Units</th>
+            <th>Exp. Profit</th>
+            <th>Actual Profit</th>
+            <th>Variance</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="purchaseLogBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" id="scannerCard">
+    <div class="badge">WHOLESALE CSV / PASTE SCANNER</div>
+    <div class="sub" style="margin-bottom: 12px;">Paste CSV/TSV rows or upload a .csv file, map columns, scan rows using your current fee date &amp; rules, and export results. No external scraping.</div>
+    <div class="grid" style="margin-bottom: 12px;">
+      <label>Upload CSV File
+        <input type="file" id="scan_file" accept=".csv,.txt" onchange="handleScanFile(event)" />
+      </label>
+      <label>ASIN Column # (1-based)
+        <input type="number" min="1" step="1" id="col_asin" value="1" />
+      </label>
+      <label>Buy Cost Column # (1-based)
+        <input type="number" min="1" step="1" id="col_buy" value="2" />
+      </label>
+      <label>Sale Price Column # (1-based)
+        <input type="number" min="1" step="1" id="col_sale" value="3" />
+      </label>
+      <label>Weight Oz Column # (Optional)
+        <input type="number" min="0" step="1" id="col_weight" value="4" />
+      </label>
+      <label>BSR Column # (Optional)
+        <input type="number" min="0" step="1" id="col_bsr" value="5" />
+      </label>
+      <label>Offers Column # (Optional)
+        <input type="number" min="0" step="1" id="col_offers" value="6" />
+      </label>
+    </div>
+    <label>Paste Rows (Header optional; supports comma or tab separated)
+      <textarea id="scan_raw" rows="5" style="width:100%; font-family: monospace;">B08N5WRWNW,10.00,29.99,12,45000,8
+B09XYZ1234,16.50,24.99,8,140000,24
+B07ABC5678,18.00,19.99,16,32000,5</textarea>
+    </label>
+    <div class="btn-row">
+      <button onclick="runWholesaleScan()">Scan Rows</button>
+      <button class="btn-secondary" onclick="exportScanCsv()">Export Scan CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table class="scanner-table">
+        <thead>
+          <tr>
+            <th>Row</th>
+            <th>ASIN</th>
+            <th>Buy / Sale</th>
+            <th>Profit / ROI</th>
+            <th>BSR / Offers</th>
+            <th>Verdict</th>
+            <th>Use</th>
+          </tr>
+        </thead>
+        <tbody id="scanResultsBody">
+          <tr><td colspan="7">Click "Scan Rows" to evaluate your pasted or uploaded wholesale list.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <script>
     const STORAGE_KEY = "fba_simple_snapshots_v1";
+    const PURCHASE_KEY = "fba_simple_purchases_v1";
     let lastCalculation = null;
+    let lastCalcInputs = null;
+    let lastScanRows = [];
 
     function getSchedule(dateStr) {
       if (dateStr <= "2027-01-14") {
@@ -331,21 +435,11 @@
       return { verdict, badgeClass, reasons };
     }
 
-    function calc() {
-      const rawAsin = (document.getElementById("asin_input").value || "").trim().toUpperCase();
-      const asinLabel = rawAsin || "Unlabeled (Manual entry)";
-      const sale = parseFloat(document.getElementById("sale_price").value) || 0;
-      const buy = parseFloat(document.getElementById("buy_cost").value) || 0;
-      const wt = parseFloat(document.getElementById("weight_oz").value) || 0;
-      const dateStr = document.getElementById("as_of_date").value || "2026-12-17";
-      const refPct = parseFloat(document.getElementById("category").value) || 0.15;
-      const ship = parseFloat(document.getElementById("shipping_in").value) || 0;
-      const taxPct = (parseFloat(document.getElementById("sales_tax_pct").value) || 0) / 100;
-      const discPct = (parseFloat(document.getElementById("discount_pct").value) || 0) / 100;
-      const cbPct = (parseFloat(document.getElementById("cashback_pct").value) || 0) / 100;
-      const inbound = parseFloat(document.getElementById("inbound_cost").value) || 0;
-      const prep = parseFloat(document.getElementById("prep_cost").value) || 0;
-      const retPct = (parseFloat(document.getElementById("returns_pct").value) || 0) / 100;
+    function computeCoreMetrics(params) {
+      const {
+        sale, buy, wt, dateStr, refPct, ship, taxPct, discPct, cbPct,
+        inbound, prep, retPct, bsrVal, offersVal, amzSeller, minProfit, minRoi, maxBsr
+      } = params;
 
       const sched = getSchedule(dateStr);
 
@@ -378,45 +472,73 @@
       const revAfterFees = sale - totalAmz - ops;
       const maxBuy = Math.max(0, +(revAfterFees / 1.30).toFixed(2));
 
-      document.getElementById("schedName").textContent = sched.name;
-      document.getElementById("asinDisplay").textContent = `${asinLabel} (Manual input)`;
-      const npEl = document.getElementById("netProfit");
-      npEl.textContent = fmt(profit);
-      npEl.className = "val " + (profit >= 0 ? "good" : "bad");
-      document.getElementById("roiPct").textContent = roi + "%";
-      document.getElementById("marginPct").textContent = margin + "%";
-      document.getElementById("maxBuy").textContent = fmt(maxBuy);
-      document.getElementById("landedCost").textContent = fmt(landed);
-      document.getElementById("refFee").textContent = fmt(refFee);
-      document.getElementById("fbaFee").textContent = fmt(fbaFee);
-      document.getElementById("fuelFee").textContent = fmt(fuel);
-      document.getElementById("storageFee").textContent = fmt(storage);
-      document.getElementById("opsFee").textContent = fmt(ops);
-      document.getElementById("totalCost").textContent = fmt(totalCost);
-      document.getElementById("breakEven").textContent = fmt(breakEven);
+      const dec = evaluateDecision(
+        profit, roi, bsrVal, offersVal, amzSeller, minProfit, minRoi, maxBsr
+      );
+
+      return {
+        sched, landed, refFee, fbaFee, fuel, storage, ops,
+        totalCost, profit, roi, margin, breakEven, maxBuy, dec
+      };
+    }
+
+    function calc() {
+      const rawAsin = (document.getElementById("asin_input").value || "").trim().toUpperCase();
+      const asinLabel = rawAsin || "Unlabeled (Manual entry)";
+      const sale = parseFloat(document.getElementById("sale_price").value) || 0;
+      const buy = parseFloat(document.getElementById("buy_cost").value) || 0;
+      const wt = parseFloat(document.getElementById("weight_oz").value) || 0;
+      const dateStr = document.getElementById("as_of_date").value || "2026-12-17";
+      const refPct = parseFloat(document.getElementById("category").value) || 0.15;
+      const ship = parseFloat(document.getElementById("shipping_in").value) || 0;
+      const taxPct = (parseFloat(document.getElementById("sales_tax_pct").value) || 0) / 100;
+      const discPct = (parseFloat(document.getElementById("discount_pct").value) || 0) / 100;
+      const cbPct = (parseFloat(document.getElementById("cashback_pct").value) || 0) / 100;
+      const inbound = parseFloat(document.getElementById("inbound_cost").value) || 0;
+      const prep = parseFloat(document.getElementById("prep_cost").value) || 0;
+      const retPct = (parseFloat(document.getElementById("returns_pct").value) || 0) / 100;
 
       const bsrVal = parseFloat(document.getElementById("bsr_input").value);
       const offersVal = parseFloat(document.getElementById("offers_input").value);
       const amzSeller = document.getElementById("amazon_seller").value;
-      const minProfit = parseFloat(document.getElementById("rule_min_profit").value);
-      const minRoi = parseFloat(document.getElementById("rule_min_roi").value);
-      const maxBsr = parseFloat(document.getElementById("rule_max_bsr").value);
+      const minProfitRaw = parseFloat(document.getElementById("rule_min_profit").value);
+      const minRoiRaw = parseFloat(document.getElementById("rule_min_roi").value);
+      const maxBsrRaw = parseFloat(document.getElementById("rule_max_bsr").value);
+      const minProfit = Number.isNaN(minProfitRaw) ? 3.0 : minProfitRaw;
+      const minRoi = Number.isNaN(minRoiRaw) ? 30 : minRoiRaw;
+      const maxBsr = Number.isNaN(maxBsrRaw) ? 100000 : maxBsrRaw;
 
-      const dec = evaluateDecision(
-        profit,
-        roi,
-        bsrVal,
-        offersVal,
-        amzSeller,
-        Number.isNaN(minProfit) ? 3.0 : minProfit,
-        Number.isNaN(minRoi) ? 30 : minRoi,
-        Number.isNaN(maxBsr) ? 100000 : maxBsr
-      );
+      const m = computeCoreMetrics({
+        sale, buy, wt, dateStr, refPct, ship, taxPct, discPct, cbPct,
+        inbound, prep, retPct, bsrVal, offersVal, amzSeller, minProfit, minRoi, maxBsr
+      });
+
+      document.getElementById("schedName").textContent = m.sched.name;
+      document.getElementById("asinDisplay").textContent = `${asinLabel} (Manual input)`;
+      const npEl = document.getElementById("netProfit");
+      npEl.textContent = fmt(m.profit);
+      npEl.className = "val " + (m.profit >= 0 ? "good" : "bad");
+      document.getElementById("roiPct").textContent = m.roi + "%";
+      document.getElementById("marginPct").textContent = m.margin + "%";
+      document.getElementById("maxBuy").textContent = fmt(m.maxBuy);
+      document.getElementById("landedCost").textContent = fmt(m.landed);
+      document.getElementById("refFee").textContent = fmt(m.refFee);
+      document.getElementById("fbaFee").textContent = fmt(m.fbaFee);
+      document.getElementById("fuelFee").textContent = fmt(m.fuel);
+      document.getElementById("storageFee").textContent = fmt(m.storage);
+      document.getElementById("opsFee").textContent = fmt(m.ops);
+      document.getElementById("totalCost").textContent = fmt(m.totalCost);
+      document.getElementById("breakEven").textContent = fmt(m.breakEven);
 
       const vBadge = document.getElementById("verdictBadge");
-      vBadge.textContent = dec.verdict;
-      vBadge.className = dec.badgeClass;
-      document.getElementById("decisionReasons").innerHTML = dec.reasons.map(r => `<li>${r}</li>`).join("");
+      vBadge.textContent = m.dec.verdict;
+      vBadge.className = m.dec.badgeClass;
+      document.getElementById("decisionReasons").innerHTML = m.dec.reasons.map(r => `<li>${r}</li>`).join("");
+
+      lastCalcInputs = {
+        asin: asinLabel, sale, buy, wt, dateStr, refPct, ship, taxPct, discPct, cbPct,
+        inbound, prep, retPct, bsrVal, offersVal, amzSeller, minProfit, minRoi, maxBsr
+      };
 
       lastCalculation = {
         savedAt: new Date().toISOString(),
@@ -424,13 +546,13 @@
         asin: asinLabel,
         salePrice: sale,
         buyCost: buy,
-        landedCost: landed,
-        profit,
-        roi,
-        margin,
+        landedCost: m.landed,
+        profit: m.profit,
+        roi: m.roi,
+        margin: m.margin,
         bsr: (!Number.isNaN(bsrVal) && bsrVal > 0) ? bsrVal : "Unknown",
         offers: (!Number.isNaN(offersVal) && offersVal > 0) ? offersVal : "Unknown",
-        verdict: dec.verdict,
+        verdict: m.dec.verdict,
         source: "Manual input"
       };
     }
@@ -522,8 +644,333 @@
       URL.revokeObjectURL(url);
     }
 
+    /* ---------------- Purchase Log (Expected vs. Actual) ---------------- */
+    function loadPurchases() {
+      try {
+        const raw = localStorage.getItem(PURCHASE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function persistPurchases(list) {
+      localStorage.setItem(PURCHASE_KEY, JSON.stringify(list));
+    }
+
+    function addPurchaseEntry() {
+      calc();
+      if (!lastCalculation) return;
+      const units = Math.max(1, parseInt(document.getElementById("log_units").value, 10) || 1);
+      const supplier = (document.getElementById("log_supplier").value || "").trim() || "Unspecified";
+      const actualUnitRaw = document.getElementById("log_actual_unit_profit").value;
+      const actualUnit = actualUnitRaw === "" ? null : parseFloat(actualUnitRaw);
+
+      const expBatch = +(lastCalculation.profit * units).toFixed(2);
+      const actBatch = (actualUnit !== null && !Number.isNaN(actualUnit))
+        ? +(actualUnit * units).toFixed(2)
+        : null;
+      const variance = actBatch !== null ? +(actBatch - expBatch).toFixed(2) : null;
+
+      const entry = {
+        date: lastCalculation.date,
+        asin: lastCalculation.asin,
+        supplier,
+        units,
+        expUnitProfit: lastCalculation.profit,
+        expBatchProfit: expBatch,
+        actualUnitProfit: actualUnit,
+        actualBatchProfit: actBatch,
+        variance
+      };
+
+      const list = loadPurchases();
+      list.unshift(entry);
+      persistPurchases(list);
+      renderPurchaseLog();
+    }
+
+    function editActualUnitProfit(idx) {
+      const list = loadPurchases();
+      const item = list[idx];
+      if (!item) return;
+      const currentVal = item.actualUnitProfit ?? item.expUnitProfit;
+      const nextStr = prompt(`Enter actual net profit per unit ($) for ${item.asin} (${item.units} units):`, String(currentVal));
+      if (nextStr === null) return;
+      const nextNum = parseFloat(nextStr);
+      if (Number.isNaN(nextNum)) return;
+      item.actualUnitProfit = +nextNum.toFixed(2);
+      item.actualBatchProfit = +(item.actualUnitProfit * item.units).toFixed(2);
+      item.variance = +(item.actualBatchProfit - item.expBatchProfit).toFixed(2);
+      persistPurchases(list);
+      renderPurchaseLog();
+    }
+
+    function deletePurchaseEntry(idx) {
+      const list = loadPurchases();
+      list.splice(idx, 1);
+      persistPurchases(list);
+      renderPurchaseLog();
+    }
+
+    function renderPurchaseLog() {
+      const tbody = document.getElementById("purchaseLogBody");
+      const list = loadPurchases();
+
+      let expSum = 0;
+      let actSum = 0;
+      let hasAnyActual = false;
+
+      for (const item of list) {
+        expSum += Number(item.expBatchProfit || 0);
+        if (typeof item.actualBatchProfit === "number" && !Number.isNaN(item.actualBatchProfit)) {
+          actSum += item.actualBatchProfit;
+          hasAnyActual = true;
+        }
+      }
+
+      expSum = +expSum.toFixed(2);
+      actSum = +actSum.toFixed(2);
+      const varSum = +(actSum - expSum).toFixed(2);
+
+      document.getElementById("expBatchProfit").textContent = fmt(expSum);
+      const actEl = document.getElementById("actBatchProfit");
+      actEl.textContent = hasAnyActual ? fmt(actSum) : "Pending";
+      actEl.className = "val " + (hasAnyActual ? (actSum >= 0 ? "good" : "bad") : "");
+
+      const varEl = document.getElementById("varBatchProfit");
+      if (!hasAnyActual) {
+        varEl.textContent = "—";
+        varEl.className = "val";
+      } else {
+        varEl.textContent = (varSum >= 0 ? "+" : "") + fmt(varSum);
+        varEl.className = "val " + (varSum >= 0 ? "good" : "bad");
+      }
+
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="7">No purchases logged yet. Enter units and click "Log Current ASIN Purchase".</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map((item, idx) => {
+        const actText = typeof item.actualBatchProfit === "number"
+          ? `${fmt(item.actualBatchProfit)} (${fmt(item.actualUnitProfit)}/u)`
+          : "Pending";
+        const varText = typeof item.variance === "number"
+          ? `${item.variance >= 0 ? "+" : ""}${fmt(item.variance)}`
+          : "—";
+        return `
+          <tr>
+            <td>${item.date}</td>
+            <td><strong>${item.asin}</strong><br><span style="color:#64748b;font-size:0.8rem;">${item.supplier}</span></td>
+            <td>${item.units}</td>
+            <td>${fmt(item.expBatchProfit)}</td>
+            <td>${actText}</td>
+            <td>${varText}</td>
+            <td>
+              <button class="btn-secondary btn-mini" onclick="editActualUnitProfit(${idx})">Set Actual</button>
+              <button class="btn-danger" onclick="deletePurchaseEntry(${idx})">Del</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function exportPurchaseLogCsv() {
+      const list = loadPurchases();
+      const headers = ["date", "asin", "supplier", "units", "exp_unit_profit", "exp_batch_profit", "actual_unit_profit", "actual_batch_profit", "variance"];
+      const rows = [headers.join(",")];
+      for (const item of list) {
+        const vals = headers.map(h => {
+          const mapKey = {
+            date: item.date,
+            asin: item.asin,
+            supplier: item.supplier,
+            units: item.units,
+            exp_unit_profit: item.expUnitProfit,
+            exp_batch_profit: item.expBatchProfit,
+            actual_unit_profit: item.actualUnitProfit ?? "",
+            actual_batch_profit: item.actualBatchProfit ?? "",
+            variance: item.variance ?? ""
+          };
+          return `"${String(mapKey[h] ?? "").replace(/"/g, '""')}"`;
+        });
+        rows.push(vals.join(","));
+      }
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fba-purchase-log.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    /* ---------------- Wholesale CSV / Paste Scanner ---------------- */
+    function handleScanFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        document.getElementById("scan_raw").value = String(e.target.result || "");
+        runWholesaleScan();
+      };
+      reader.readAsText(file);
+    }
+
+    function splitDelimitedLine(line) {
+      const delim = line.includes("\t") ? "\t" : ",";
+      const parts = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delim && !inQuotes) {
+          parts.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      parts.push(cur.trim());
+      return parts;
+    }
+
+    function cleanNum(val) {
+      if (!val) return NaN;
+      return parseFloat(String(val).replace(/[$,%\s]/g, ""));
+    }
+
+    function runWholesaleScan() {
+      calc();
+      const base = lastCalcInputs || {};
+      const rawText = (document.getElementById("scan_raw").value || "").trim();
+      const tbody = document.getElementById("scanResultsBody");
+
+      const cAsin = Math.max(0, (parseInt(document.getElementById("col_asin").value, 10) || 1) - 1);
+      const cBuy = Math.max(0, (parseInt(document.getElementById("col_buy").value, 10) || 2) - 1);
+      const cSale = Math.max(0, (parseInt(document.getElementById("col_sale").value, 10) || 3) - 1);
+      const cWt = (parseInt(document.getElementById("col_weight").value, 10) || 0) - 1;
+      const cBsr = (parseInt(document.getElementById("col_bsr").value, 10) || 0) - 1;
+      const cOffers = (parseInt(document.getElementById("col_offers").value, 10) || 0) - 1;
+
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      lastScanRows = [];
+
+      let rowNum = 0;
+      for (const line of lines) {
+        const cols = splitDelimitedLine(line);
+        const asinCandidate = (cols[cAsin] || "").toUpperCase();
+        const buyVal = cleanNum(cols[cBuy]);
+        const saleVal = cleanNum(cols[cSale]);
+
+        // Skip header row automatically if buy or sale is non-numeric
+        if (Number.isNaN(buyVal) || Number.isNaN(saleVal)) continue;
+
+        rowNum++;
+        const asin = asinCandidate || `ROW-${rowNum}`;
+        const wtValRaw = cWt >= 0 ? cleanNum(cols[cWt]) : NaN;
+        const wtVal = (!Number.isNaN(wtValRaw) && wtValRaw > 0) ? wtValRaw : (base.wt ?? 12);
+        const bsrVal = cBsr >= 0 ? cleanNum(cols[cBsr]) : NaN;
+        const offersVal = cOffers >= 0 ? cleanNum(cols[cOffers]) : NaN;
+
+        const m = computeCoreMetrics({
+          sale: saleVal,
+          buy: buyVal,
+          wt: wtVal,
+          dateStr: base.dateStr || "2026-12-17",
+          refPct: base.refPct ?? 0.15,
+          ship: base.ship ?? 0,
+          taxPct: base.taxPct ?? 0,
+          discPct: base.discPct ?? 0,
+          cbPct: base.cbPct ?? 0,
+          inbound: base.inbound ?? 0.5,
+          prep: base.prep ?? 0,
+          retPct: base.retPct ?? 0,
+          bsrVal,
+          offersVal,
+          amzSeller: base.amzSeller || "no",
+          minProfit: base.minProfit ?? 3.0,
+          minRoi: base.minRoi ?? 30,
+          maxBsr: base.maxBsr ?? 100000
+        });
+
+        lastScanRows.push({
+          row: rowNum,
+          asin,
+          buy: buyVal,
+          sale: saleVal,
+          wt: wtVal,
+          profit: m.profit,
+          roi: m.roi,
+          bsr: (!Number.isNaN(bsrVal) && bsrVal > 0) ? bsrVal : "Unknown",
+          offers: (!Number.isNaN(offersVal) && offersVal > 0) ? offersVal : "Unknown",
+          verdict: m.dec.verdict
+        });
+      }
+
+      if (!lastScanRows.length) {
+        tbody.innerHTML = '<tr><td colspan="7">No valid numeric Buy/Sale rows found. Check your column numbers or CSV rows.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lastScanRows.map((r, i) => {
+        const bsrDisp = typeof r.bsr === "number" ? r.bsr.toLocaleString() : "Unknown";
+        const offDisp = typeof r.offers === "number" ? r.offers : "Unknown";
+        return `
+          <tr>
+            <td>${r.row}</td>
+            <td><strong>${r.asin}</strong></td>
+            <td>${fmt(r.buy)} / ${fmt(r.sale)}</td>
+            <td>${fmt(r.profit)} (${r.roi}%)</td>
+            <td>${bsrDisp} / ${offDisp}</td>
+            <td><strong>${r.verdict}</strong></td>
+            <td><button class="btn-secondary btn-mini" onclick="loadScanRowToCalc(${i})">Load</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function loadScanRowToCalc(idx) {
+      const r = lastScanRows[idx];
+      if (!r) return;
+      document.getElementById("asin_input").value = r.asin;
+      document.getElementById("buy_cost").value = r.buy;
+      document.getElementById("sale_price").value = r.sale;
+      document.getElementById("weight_oz").value = r.wt;
+      if (typeof r.bsr === "number") document.getElementById("bsr_input").value = r.bsr;
+      if (typeof r.offers === "number") document.getElementById("offers_input").value = r.offers;
+      calc();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function exportScanCsv() {
+      if (!lastScanRows.length) runWholesaleScan();
+      const headers = ["row", "asin", "buy_cost", "sale_price", "weight_oz", "profit", "roi_pct", "bsr", "offers", "verdict"];
+      const rows = [headers.join(",")];
+      for (const r of lastScanRows) {
+        const vals = headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`);
+        rows.push(vals.join(","));
+      }
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fba-wholesale-scan.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     calc();
     renderWatchlist();
+    renderPurchaseLog();
   </script>
 </body>
 </html>
