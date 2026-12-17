@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple FBA Profit Calculator (2026–2027)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 780px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    h1 { font-size: 1.4rem; margin-bottom: 4px; }
+    .sub { color: #64748b; font-size: 0.9rem; margin-bottom: 16px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+    }
+    input, select {
+      margin-top: 4px;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+    button {
+      margin-top: 14px;
+      padding: 10px 18px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat {
+      background: #f1f5f9;
+      padding: 10px;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .stat .val { font-size: 1.25rem; font-weight: 700; margin-top: 2px; }
+    .good { color: #16a34a; }
+    .bad { color: #dc2626; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #e2e8f0; }
+    td:last-child { text-align: right; font-weight: 600; }
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .verdict-buy { background: #dcfce7; color: #166534; }
+    .verdict-review { background: #fef9c3; color: #854d0e; }
+    .verdict-skip { background: #fee2e2; color: #991b1b; }
+    .reasons { margin: 10px 0 0; padding-left: 18px; font-size: 0.9rem; color: #334155; }
+    .reasons li { margin-bottom: 4px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-secondary { background: #475569; }
+    .btn-secondary:hover { background: #334155; }
+    .btn-danger { background: #dc2626; padding: 5px 10px; font-size: 0.8rem; margin-top: 0; }
+    .btn-danger:hover { background: #b91c1c; }
+    .watch-table td:last-child { text-align: left; font-weight: 400; }
+  </style>
+</head>
+<body>
+  <h1>Amazon FBA Profit Calculator</h1>
+  <div class="sub">Simple local version — works offline, no setup needed. Effective-dated for 2026 Peak, Jan 15 2027, and Feb 1 2027.</div>
+
+  <div class="card">
+    <div class="grid">
+      <label>ASIN (Label / Manual)
+        <input type="text" id="asin_input" placeholder="e.g. B08N5WRWNW" maxlength="20" />
+      </label>
+      <label>Sale Price ($)
+        <input type="number" step="0.01" id="sale_price" value="29.99" />
+      </label>
+      <label>Buy Cost ($)
+        <input type="number" step="0.01" id="buy_cost" value="10.00" />
+      </label>
+      <label>Weight (oz)
+        <input type="number" step="0.1" id="weight_oz" value="12" />
+      </label>
+      <label>Date
+        <input type="date" id="as_of_date" value="2026-12-17" />
+      </label>
+      <label>Category
+        <select id="category">
+          <option value="0.15">Default (15%)</option>
+          <option value="0.08">Electronics (8%)</option>
+          <option value="0.17">Apparel (17%)</option>
+          <option value="0.15">Shoes (15%)</option>
+          <option value="0.15">Toys (15%)</option>
+          <option value="0.15">Beauty (15%)</option>
+        </select>
+      </label>
+      <label>Shipping In ($)
+        <input type="number" step="0.01" id="shipping_in" value="0.00" />
+      </label>
+      <label>Sales Tax (%)
+        <input type="number" step="0.1" id="sales_tax_pct" value="0.0" />
+      </label>
+      <label>Discount (%)
+        <input type="number" step="0.1" id="discount_pct" value="0.0" />
+      </label>
+      <label>Cashback (%)
+        <input type="number" step="0.1" id="cashback_pct" value="0.0" />
+      </label>
+      <label>Inbound / Unit ($)
+        <input type="number" step="0.01" id="inbound_cost" value="0.50" />
+      </label>
+      <label>Prep / Unit ($)
+        <input type="number" step="0.01" id="prep_cost" value="0.00" />
+      </label>
+      <label>Returns Allow. (%)
+        <input type="number" step="0.1" id="returns_pct" value="0.0" />
+      </label>
+    </div>
+    <button onclick="calc()">Calculate Profit</button>
+  </div>
+
+  <div class="card" id="resultCard">
+    <div class="badge" id="schedName"></div>
+    <div class="stats">
+      <div class="stat"><div>Net Profit</div><div class="val" id="netProfit">$0.00</div></div>
+      <div class="stat"><div>ROI</div><div class="val" id="roiPct">0%</div></div>
+      <div class="stat"><div>Margin</div><div class="val" id="marginPct">0%</div></div>
+      <div class="stat"><div>Max Buy (30% ROI)</div><div class="val" id="maxBuy">$0.00</div></div>
+    </div>
+    <table>
+      <tr><th>ASIN / Source</th><td id="asinDisplay"></td></tr>
+      <tr><th>Landed Buy Cost (after tax/disc/cashback/ship)</th><td id="landedCost"></td></tr>
+      <tr><th>Referral Fee</th><td id="refFee"></td></tr>
+      <tr><th>FBA Fulfillment Fee</th><td id="fbaFee"></td></tr>
+      <tr><th>Fuel Surcharge (3.5%)</th><td id="fuelFee"></td></tr>
+      <tr><th>Est. Monthly Storage (6x4x2 in)</th><td id="storageFee"></td></tr>
+      <tr><th>Inbound + Prep + Returns</th><td id="opsFee"></td></tr>
+      <tr><th>Total Cost</th><td id="totalCost"></td></tr>
+      <tr><th>Break-Even Sale Price</th><td id="breakEven"></td></tr>
+    </table>
+  </div>
+
+  <div class="card" id="decisionCard">
+    <div class="badge" id="verdictBadge">REVIEW</div>
+    <div class="grid">
+      <label>BSR (Optional)
+        <input type="number" step="1" id="bsr_input" placeholder="e.g. 45000" />
+      </label>
+      <label>Seller Count (Optional)
+        <input type="number" step="1" id="offers_input" placeholder="e.g. 8" />
+      </label>
+      <label>Amazon on Listing?
+        <select id="amazon_seller">
+          <option value="no">No / Unknown</option>
+          <option value="yes">Yes (Amazon selling)</option>
+        </select>
+      </label>
+      <label>Min Profit ($) Rule
+        <input type="number" step="0.25" id="rule_min_profit" value="3.00" />
+      </label>
+      <label>Min ROI (%) Rule
+        <input type="number" step="1" id="rule_min_roi" value="30" />
+      </label>
+      <label>Max BSR Rule
+        <input type="number" step="1000" id="rule_max_bsr" value="100000" />
+      </label>
+    </div>
+    <button onclick="calc()">Update Score</button>
+    <ul class="reasons" id="decisionReasons"></ul>
+    <div class="sub" style="margin-top: 8px; margin-bottom: 0;">Note: BSR is a rank, not a guaranteed sales count. Always manually verify IP/brand gating and listing history before buying.</div>
+  </div>
+
+  <div class="card" id="watchlistCard">
+    <div class="badge">WATCHLIST &amp; SNAPSHOTS</div>
+    <div class="sub" style="margin-bottom: 10px;">Saved locally in this browser. History starts when you save a snapshot—past Amazon history before tracking starts is not fetched automatically.</div>
+    <div class="btn-row">
+      <button onclick="saveSnapshot()">Save Current ASIN Snapshot</button>
+      <button class="btn-secondary" onclick="exportSnapshotsCsv()">Export Snapshots CSV</button>
+    </div>
+    <table class="watch-table" style="margin-top: 14px;">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>ASIN</th>
+          <th>Price / Buy</th>
+          <th>Profit / ROI</th>
+          <th>BSR</th>
+          <th>Verdict</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="watchlistBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "fba_simple_snapshots_v1";
+    let lastCalculation = null;
+
+    function getSchedule(dateStr) {
+      if (dateStr <= "2027-01-14") {
+        return {
+          name: "US 2026 Peak (Oct 15, 2026 – Jan 14, 2027)",
+          storagePerCuFt: 2.40,
+          tiers: [
+            { max: 4, fee: 3.43 }, { max: 8, fee: 3.63 },
+            { max: 12, fee: 3.87 }, { max: 16, fee: 4.11 },
+            { max: 32, fee: 5.77 }, { max: 48, fee: 6.45 },
+            { max: 9999, fee: 10.65 }
+          ]
+        };
+      } else if (dateStr <= "2027-01-31") {
+        return {
+          name: "US Non-Peak (Effective Jan 15, 2027)",
+          storagePerCuFt: 0.78,
+          tiers: [
+            { max: 4, fee: 3.22 }, { max: 8, fee: 3.40 },
+            { max: 12, fee: 3.62 }, { max: 16, fee: 3.85 },
+            { max: 32, fee: 5.33 }, { max: 48, fee: 5.95 },
+            { max: 9999, fee: 9.61 }
+          ]
+        };
+      } else {
+        return {
+          name: "US Unified Storage (Effective Feb 1, 2027)",
+          storagePerCuFt: 0.87,
+          tiers: [
+            { max: 4, fee: 3.22 }, { max: 8, fee: 3.40 },
+            { max: 12, fee: 3.62 }, { max: 16, fee: 3.85 },
+            { max: 32, fee: 5.33 }, { max: 48, fee: 5.95 },
+            { max: 9999, fee: 9.61 }
+          ]
+        };
+      }
+    }
+
+    function fmt(n) { return "$" + n.toFixed(2); }
+
+    function evaluateDecision(profit, roi, bsrVal, offersVal, amzSeller, minProfit, minRoi, maxBsr) {
+      const reasons = [];
+      let score = 0;
+
+      if (profit >= minProfit) {
+        score += 2;
+        reasons.push(`Net profit (${fmt(profit)}) meets your $${minProfit.toFixed(2)} minimum.`);
+      } else if (profit > 0) {
+        score += 1;
+        reasons.push(`Net profit (${fmt(profit)}) is positive, but below your $${minProfit.toFixed(2)} target.`);
+      } else {
+        score -= 3;
+        reasons.push(`Net profit is negative (${fmt(profit)}) at current inputs.`);
+      }
+
+      if (roi >= minRoi) {
+        score += 2;
+        reasons.push(`ROI (${roi}%) meets your ${minRoi}% target.`);
+      } else if (roi >= 15) {
+        score += 1;
+        reasons.push(`ROI (${roi}%) is moderate, below your ${minRoi}% target.`);
+      } else {
+        score -= 2;
+        reasons.push(`ROI (${roi}%) is below your ${minRoi}% target.`);
+      }
+
+      if (!Number.isNaN(bsrVal) && bsrVal > 0) {
+        if (bsrVal <= maxBsr) {
+          score += 1;
+          reasons.push(`BSR (${bsrVal.toLocaleString()}) is within your ${maxBsr.toLocaleString()} limit.`);
+        } else {
+          score -= 1;
+          reasons.push(`BSR (${bsrVal.toLocaleString()}) is higher (slower) than your ${maxBsr.toLocaleString()} limit.`);
+        }
+      } else {
+        reasons.push("BSR not entered (Unknown) — verify velocity manually.");
+      }
+
+      if (amzSeller === "yes") {
+        score -= 2;
+        reasons.push("Amazon is on the listing — check Buy Box share and competition.");
+      }
+
+      if (!Number.isNaN(offersVal) && offersVal >= 20) {
+        score -= 1;
+        reasons.push(`High seller count (${offersVal} offers) may pressure price.`);
+      } else if (!Number.isNaN(offersVal) && offersVal > 0) {
+        reasons.push(`Seller count is ${offersVal} offers.`);
+      }
+
+      let verdict = "REVIEW";
+      let badgeClass = "badge verdict-review";
+      if (profit <= 0 || score <= -2) {
+        verdict = "SKIP";
+        badgeClass = "badge verdict-skip";
+      } else if (score >= 4 && profit >= minProfit && roi >= minRoi && amzSeller !== "yes") {
+        verdict = "BUY";
+        badgeClass = "badge verdict-buy";
+      }
+
+      return { verdict, badgeClass, reasons };
+    }
+
+    function calc() {
+      const rawAsin = (document.getElementById("asin_input").value || "").trim().toUpperCase();
+      const asinLabel = rawAsin || "Unlabeled (Manual entry)";
+      const sale = parseFloat(document.getElementById("sale_price").value) || 0;
+      const buy = parseFloat(document.getElementById("buy_cost").value) || 0;
+      const wt = parseFloat(document.getElementById("weight_oz").value) || 0;
+      const dateStr = document.getElementById("as_of_date").value || "2026-12-17";
+      const refPct = parseFloat(document.getElementById("category").value) || 0.15;
+      const ship = parseFloat(document.getElementById("shipping_in").value) || 0;
+      const taxPct = (parseFloat(document.getElementById("sales_tax_pct").value) || 0) / 100;
+      const discPct = (parseFloat(document.getElementById("discount_pct").value) || 0) / 100;
+      const cbPct = (parseFloat(document.getElementById("cashback_pct").value) || 0) / 100;
+      const inbound = parseFloat(document.getElementById("inbound_cost").value) || 0;
+      const prep = parseFloat(document.getElementById("prep_cost").value) || 0;
+      const retPct = (parseFloat(document.getElementById("returns_pct").value) || 0) / 100;
+
+      const sched = getSchedule(dateStr);
+
+      const discounted = buy * (1 - discPct);
+      const tax = discounted * taxPct;
+      const cb = (discounted + tax) * cbPct;
+      const landed = discounted + tax - cb + ship;
+
+      const refFee = Math.max(0.30, +(sale * refPct).toFixed(2));
+      const tier = sched.tiers.find(t => wt <= t.max) || sched.tiers[sched.tiers.length - 1];
+      let fbaFee = tier.fee;
+      if (sale < 10.0) fbaFee = Math.max(0, +(fbaFee - 0.77).toFixed(2));
+
+      const fuel = +(fbaFee * 0.035).toFixed(2);
+      const cuFt = (6 * 4 * 2) / 1728;
+      const storage = +(cuFt * sched.storagePerCuFt).toFixed(2);
+      const returns = +(sale * retPct).toFixed(2);
+      const ops = +(inbound + prep + returns).toFixed(2);
+
+      const totalAmz = +(refFee + fbaFee + fuel + storage).toFixed(2);
+      const totalCost = +(landed + totalAmz + ops).toFixed(2);
+      const profit = +(sale - totalCost).toFixed(2);
+      const roi = landed > 0 ? +((profit / landed) * 100).toFixed(2) : 0;
+      const margin = sale > 0 ? +((profit / sale) * 100).toFixed(2) : 0;
+
+      const varPct = refPct + retPct;
+      const fixed = landed + fbaFee + fuel + storage + inbound + prep;
+      const breakEven = +(fixed / Math.max(0.01, 1 - varPct)).toFixed(2);
+
+      const revAfterFees = sale - totalAmz - ops;
+      const maxBuy = Math.max(0, +(revAfterFees / 1.30).toFixed(2));
+
+      document.getElementById("schedName").textContent = sched.name;
+      document.getElementById("asinDisplay").textContent = `${asinLabel} (Manual input)`;
+      const npEl = document.getElementById("netProfit");
+      npEl.textContent = fmt(profit);
+      npEl.className = "val " + (profit >= 0 ? "good" : "bad");
+      document.getElementById("roiPct").textContent = roi + "%";
+      document.getElementById("marginPct").textContent = margin + "%";
+      document.getElementById("maxBuy").textContent = fmt(maxBuy);
+      document.getElementById("landedCost").textContent = fmt(landed);
+      document.getElementById("refFee").textContent = fmt(refFee);
+      document.getElementById("fbaFee").textContent = fmt(fbaFee);
+      document.getElementById("fuelFee").textContent = fmt(fuel);
+      document.getElementById("storageFee").textContent = fmt(storage);
+      document.getElementById("opsFee").textContent = fmt(ops);
+      document.getElementById("totalCost").textContent = fmt(totalCost);
+      document.getElementById("breakEven").textContent = fmt(breakEven);
+
+      const bsrVal = parseFloat(document.getElementById("bsr_input").value);
+      const offersVal = parseFloat(document.getElementById("offers_input").value);
+      const amzSeller = document.getElementById("amazon_seller").value;
+      const minProfit = parseFloat(document.getElementById("rule_min_profit").value);
+      const minRoi = parseFloat(document.getElementById("rule_min_roi").value);
+      const maxBsr = parseFloat(document.getElementById("rule_max_bsr").value);
+
+      const dec = evaluateDecision(
+        profit,
+        roi,
+        bsrVal,
+        offersVal,
+        amzSeller,
+        Number.isNaN(minProfit) ? 3.0 : minProfit,
+        Number.isNaN(minRoi) ? 30 : minRoi,
+        Number.isNaN(maxBsr) ? 100000 : maxBsr
+      );
+
+      const vBadge = document.getElementById("verdictBadge");
+      vBadge.textContent = dec.verdict;
+      vBadge.className = dec.badgeClass;
+      document.getElementById("decisionReasons").innerHTML = dec.reasons.map(r => `<li>${r}</li>`).join("");
+
+      lastCalculation = {
+        savedAt: new Date().toISOString(),
+        date: dateStr,
+        asin: asinLabel,
+        salePrice: sale,
+        buyCost: buy,
+        landedCost: landed,
+        profit,
+        roi,
+        margin,
+        bsr: (!Number.isNaN(bsrVal) && bsrVal > 0) ? bsrVal : "Unknown",
+        offers: (!Number.isNaN(offersVal) && offersVal > 0) ? offersVal : "Unknown",
+        verdict: dec.verdict,
+        source: "Manual input"
+      };
+    }
+
+    function loadSnapshots() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function persistSnapshots(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    }
+
+    function saveSnapshot() {
+      calc();
+      if (!lastCalculation) return;
+      const list = loadSnapshots();
+      list.unshift(lastCalculation);
+      persistSnapshots(list);
+      renderWatchlist();
+    }
+
+    function deleteSnapshot(index) {
+      const list = loadSnapshots();
+      list.splice(index, 1);
+      persistSnapshots(list);
+      renderWatchlist();
+    }
+
+    function renderWatchlist() {
+      const tbody = document.getElementById("watchlistBody");
+      const list = loadSnapshots();
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="7">No snapshots saved yet. Enter an ASIN or numbers above and click "Save Current ASIN Snapshot".</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map((item, idx) => {
+        const bsrText = typeof item.bsr === "number" ? item.bsr.toLocaleString() : "Unknown";
+        return `
+          <tr>
+            <td>${item.date}</td>
+            <td><strong>${item.asin}</strong></td>
+            <td>${fmt(item.salePrice)} / ${fmt(item.buyCost)}</td>
+            <td>${fmt(item.profit)} (${item.roi}%)</td>
+            <td>${bsrText}</td>
+            <td>${item.verdict}</td>
+            <td><button class="btn-danger" onclick="deleteSnapshot(${idx})">Remove</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function exportSnapshotsCsv() {
+      const list = loadSnapshots();
+      const headers = ["saved_at", "date", "asin", "sale_price", "buy_cost", "landed_cost", "profit", "roi_pct", "margin_pct", "bsr", "offers", "verdict", "source"];
+      const rows = [headers.join(",")];
+      for (const item of list) {
+        const vals = headers.map(h => {
+          const mapKey = {
+            saved_at: item.savedAt,
+            date: item.date,
+            asin: item.asin,
+            sale_price: item.salePrice,
+            buy_cost: item.buyCost,
+            landed_cost: item.landedCost,
+            profit: item.profit,
+            roi_pct: item.roi,
+            margin_pct: item.margin,
+            bsr: item.bsr,
+            offers: item.offers,
+            verdict: item.verdict,
+            source: item.source
+          };
+          const v = String(mapKey[h] ?? "");
+          return `"${v.replace(/"/g, '""')}"`;
+        });
+        rows.push(vals.join(","));
+      }
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fba-watchlist-snapshots.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    calc();
+    renderWatchlist();
+  </script>
+</body>
+</html>
